@@ -37,7 +37,7 @@ app.use(cors({
 }));
 
 // Routes
-app.use("/contact", contactRoutes);
+app.use("/api/contact", contactRoutes);
 
 // Server Port
 const PORT = process.env.PORT || 3000;
