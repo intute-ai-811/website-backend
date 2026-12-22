@@ -14,8 +14,8 @@ const saved = [];
 before(async () => {
   mock.method(pool, "query", async (sql, params = []) => {
     if (/^SELECT 1/.test(sql)) throw new Error("no db in tests");
-    const [name, email, message] = params;
-    saved.push({ name, email, message });
+    const [name, email, message, isSpam] = params;
+    saved.push({ name, email, message, isSpam });
     return { rowCount: 1 };
   });
   server = app.listen(0);
@@ -37,7 +37,7 @@ const post = (body, { raw, headers = {} } = {}) =>
 test("valid message is saved trimmed", async () => {
   const res = await post({ name: "  Asha ", email: "asha@example.com ", message: " Hello " });
   assert.equal(res.status, 201);
-  assert.deepEqual(saved.at(-1), { name: "Asha", email: "asha@example.com", message: "Hello" });
+  assert.deepEqual(saved.at(-1), { name: "Asha", email: "asha@example.com", message: "Hello", isSpam: false });
 });
 
 test("missing fields -> 400", async () => {
@@ -67,11 +67,10 @@ test("malformed JSON -> 400 JSON error", async () => {
   assert.equal((await res.json()).error, "Invalid JSON body.");
 });
 
-test("honeypot filled -> 201 but nothing saved", async () => {
-  const before = saved.length;
+test("honeypot filled -> saved and flagged as suspected spam", async () => {
   const res = await post({ name: "Bot", email: "bot@spam.io", message: "buy", hp_field: "http://spam" });
   assert.equal(res.status, 201);
-  assert.equal(saved.length, before);
+  assert.deepEqual(saved.at(-1), { name: "Bot", email: "bot@spam.io", message: "buy", isSpam: true });
 });
 
 test("disallowed origin -> no CORS header, no 500", async () => {

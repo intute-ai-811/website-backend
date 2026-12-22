@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS website.contact_messages (
   name        VARCHAR(200)  NOT NULL,
   email       VARCHAR(254)  NOT NULL,
   message     VARCHAR(5000) NOT NULL,
-  created_at  TIMESTAMPTZ   NOT NULL DEFAULT now()
+  created_at  TIMESTAMPTZ   NOT NULL DEFAULT now(),
+  is_spam     BOOLEAN       NOT NULL DEFAULT false  -- hidden honeypot field was filled
 );
 CREATE INDEX IF NOT EXISTS contact_messages_created_at_idx
   ON website.contact_messages (created_at DESC);
@@ -28,3 +29,6 @@ REVOKE ALL ON SCHEMA public, compage, innopack FROM website_app;
 GRANT  USAGE  ON SCHEMA website TO website_app;
 GRANT  INSERT ON website.contact_messages TO website_app;
 GRANT  USAGE  ON SEQUENCE website.contact_messages_id_seq TO website_app;
+
+-- Upgrade for tables created before is_spam existed (safe to re-run):
+ALTER TABLE website.contact_messages ADD COLUMN IF NOT EXISTS is_spam BOOLEAN NOT NULL DEFAULT false;

@@ -22,11 +22,10 @@ const str = (v) => (typeof v === "string" ? v.trim() : "");
 router.post("/", contactLimiter, async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
 
-  // Honeypot: real users never see or fill the "hp_field" field; bots usually do.
-  // Pretend success so bots don't retry, but store nothing.
-  if (str(body.hp_field)) {
-    return res.status(201).json({ message: "Message sent successfully!" });
-  }
+  // Honeypot: real users never see the hidden "hp_field"; bots usually fill it.
+  // Password managers can fill it too, so a filled honeypot only flags the
+  // message as suspected spam: it is still saved (is_spam = true) and logged.
+  const isSpam = Boolean(str(body.hp_field));
 
   const name = str(body.name);
   const email = str(body.email);
@@ -44,9 +43,10 @@ router.post("/", contactLimiter, async (req, res) => {
 
   try {
     await pool.query(
-      "INSERT INTO website.contact_messages (name, email, message) VALUES ($1, $2, $3)",
-      [name, email.toLowerCase(), message],
+      "INSERT INTO website.contact_messages (name, email, message, is_spam) VALUES ($1, $2, $3, $4)",
+      [name, email.toLowerCase(), message, isSpam],
     );
+    if (isSpam) console.warn("Contact message flagged as suspected spam (honeypot filled)");
     res.status(201).json({ message: "Message sent successfully!" });
   } catch (error) {
     console.error("Contact insert error:", error.message);
