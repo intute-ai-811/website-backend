@@ -41,9 +41,9 @@ for (const d of docs) {
   }
   const { rowCount } = await pool.query(
     `INSERT INTO website.contact_messages (name, email, message, created_at)
-     SELECT $1, $2, $3, $4
+     SELECT $1::varchar, $2::varchar, $3::varchar, $4::timestamptz
      WHERE NOT EXISTS (
-       SELECT 1 FROM website.contact_messages WHERE email = $2 AND message = $3 AND created_at = $4
+       SELECT 1 FROM website.contact_messages WHERE email = $2::varchar AND message = $3::varchar AND created_at = $4::timestamptz
      )`,
     [name, email, message, toDate(d)],
   );
