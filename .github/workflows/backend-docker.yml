@@ -49,6 +49,10 @@ jobs:
           fi
           echo "Pushed intuteai/website-backend:${{ steps.meta.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
 
+  # The VPS compose file uses image: intuteai/website-backend:${BACKEND_TAG}, with
+  # BACKEND_TAG kept in ~/website-docker/.env. Deploying = setting that tag and
+  # restarting; if the new container isn't healthy within ~60s, the previous tag
+  # is restored automatically.
   deploy:
     needs: build
     if: github.ref == 'refs/heads/main'
@@ -56,11 +60,41 @@ jobs:
     steps:
       - name: SSH to VPS and Deploy Backend
         uses: appleboy/ssh-action@v1.0.0
+        env:
+          NEW_TAG: ${{ needs.build.outputs.tag }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          envs: NEW_TAG
           script: |
+            set -e
             cd ~/website-docker
+            touch .env
+            OLD_TAG=$(grep '^BACKEND_TAG=' .env | cut -d= -f2)
+            set_tag() {
+              if grep -q '^BACKEND_TAG=' .env; then
+                sed -i "s/^BACKEND_TAG=.*/BACKEND_TAG=$1/" .env
+              else
+                echo "BACKEND_TAG=$1" >> .env
+              fi
+            }
+            echo "Deploying backend $NEW_TAG (was ${OLD_TAG:-none})"
+            set_tag "$NEW_TAG"
             docker-compose pull backend
             docker-compose up -d backend
+            for i in $(seq 1 20); do
+              if docker-compose exec -T backend wget -qO- http://127.0.0.1:3000/api/health 2>/dev/null | grep -q '"ok"'; then
+                echo "Backend $NEW_TAG is healthy"
+                exit 0
+              fi
+              sleep 3
+            done
+            echo "Backend $NEW_TAG failed its health check"
+            docker-compose logs --tail=50 backend
+            if [ -n "$OLD_TAG" ]; then
+              echo "Rolling back to $OLD_TAG"
+              set_tag "$OLD_TAG"
+              docker-compose up -d backend
+            fi
+            exit 1
