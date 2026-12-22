@@ -24,7 +24,6 @@ build/
 .npm/
 
 # Docker
-.dockerignore
 docker-compose.override.yml
 
 # OS/system files
@@ -43,3 +42,8 @@ Thumbs.db
 # Coverage/testing
 coverage/
 *.test.log
+
+# Secrets
+.env
+.env.*
+!.env.example
