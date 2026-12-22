@@ -1,6 +1,7 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
 import { pool } from "../config/database.js";
+import { mailer, buildEnquiryEmail } from "../config/mailer.js";
 
 const router = express.Router();
 
@@ -41,16 +42,26 @@ router.post("/", contactLimiter, async (req, res) => {
     return res.status(400).json({ error: "One of the fields is too long." });
   }
 
+  let id;
   try {
-    await pool.query(
-      "INSERT INTO website.contact_messages (name, email, message, is_spam) VALUES ($1, $2, $3, $4)",
+    const result = await pool.query(
+      "INSERT INTO website.contact_messages (name, email, message, is_spam) VALUES ($1, $2, $3, $4) RETURNING id",
       [name, email.toLowerCase(), message, isSpam],
     );
-    if (isSpam) console.warn("Contact message flagged as suspected spam (honeypot filled)");
+    id = result.rows?.[0]?.id;
+    if (isSpam) console.warn(`Contact message #${id} flagged as suspected spam (honeypot filled)`);
     res.status(201).json({ message: "Message sent successfully!" });
   } catch (error) {
     console.error("Contact insert error:", error.message);
-    res.status(500).json({ error: "Server error" });
+    return res.status(500).json({ error: "Server error" });
+  }
+
+  // The enquiry is already saved; the alert email is best-effort and never
+  // affects the response.
+  try {
+    await mailer.send(buildEnquiryEmail({ id, name, email: email.toLowerCase(), message, isSpam }));
+  } catch (error) {
+    console.error(`Enquiry #${id} saved, but the alert email failed:`, error.message);
   }
 });
 

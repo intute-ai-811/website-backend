@@ -6,17 +6,25 @@ import assert from "node:assert/strict";
 
 const { default: app } = await import("../app.js");
 const { pool } = await import("../src/config/database.js");
+const { mailer } = await import("../src/config/mailer.js");
 
 let server;
 let base;
 const saved = [];
+const mails = [];
+let failMail = false;
 
 before(async () => {
   mock.method(pool, "query", async (sql, params = []) => {
     if (/^SELECT 1/.test(sql)) throw new Error("no db in tests");
     const [name, email, message, isSpam] = params;
     saved.push({ name, email, message, isSpam });
-    return { rowCount: 1 };
+    return { rowCount: 1, rows: [{ id: String(saved.length) }] };
+  });
+  mock.method(mailer, "send", async (mail) => {
+    if (failMail) throw new Error("SMTP down");
+    mails.push(mail);
+    return true;
   });
   server = app.listen(0);
   await new Promise((r) => server.once("listening", r));
@@ -103,4 +111,31 @@ test("unknown route -> JSON 404", async () => {
 test("health reports db state", async () => {
   const res = await fetch(`${base}/api/health`);
   assert.equal(res.status, 503); // no DB connected in tests
+});
+
+test("alert email goes to info@intute.in with Reply-To the customer", async () => {
+  const res = await post({ name: "Ravi\r\nBcc: x@evil.io", email: "Ravi@Example.com", message: "Need a demo" });
+  assert.equal(res.status, 201);
+  await new Promise((r) => setTimeout(r, 20));
+  const mail = mails.at(-1);
+  assert.equal(mail.to, "info@intute.in");
+  assert.equal(mail.replyTo.address, "ravi@example.com");
+  assert.ok(!/[\r\n]/.test(mail.subject), "no line breaks in subject");
+  assert.ok(mail.subject.startsWith("Website enquiry from"));
+  assert.match(mail.text, /Need a demo/);
+});
+
+test("suspected spam alert is marked in the subject", async () => {
+  await post({ name: "Bot", email: "bot@spam.io", message: "buy", hp_field: "x" });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(mails.at(-1).subject.startsWith("[Suspected spam]"));
+});
+
+test("email failure: message still saved and user still gets 201", async () => {
+  failMail = true;
+  const before = saved.length;
+  const res = await post({ name: "Meera", email: "meera@example.com", message: "Hello" });
+  failMail = false;
+  assert.equal(res.status, 201);
+  assert.equal(saved.length, before + 1);
 });
