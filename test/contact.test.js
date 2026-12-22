@@ -69,7 +69,7 @@ test("malformed JSON -> 400 JSON error", async () => {
 
 test("honeypot filled -> 201 but nothing saved", async () => {
   const before = saved.length;
-  const res = await post({ name: "Bot", email: "bot@spam.io", message: "buy", website: "http://spam" });
+  const res = await post({ name: "Bot", email: "bot@spam.io", message: "buy", hp_field: "http://spam" });
   assert.equal(res.status, 201);
   assert.equal(saved.length, before);
 });

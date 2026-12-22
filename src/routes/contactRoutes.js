@@ -22,9 +22,9 @@ const str = (v) => (typeof v === "string" ? v.trim() : "");
 router.post("/", contactLimiter, async (req, res) => {
   const body = req.body && typeof req.body === "object" ? req.body : {};
 
-  // Honeypot: real users never see or fill the "website" field; bots usually do.
+  // Honeypot: real users never see or fill the "hp_field" field; bots usually do.
   // Pretend success so bots don't retry, but store nothing.
-  if (str(body.website)) {
+  if (str(body.hp_field)) {
     return res.status(201).json({ message: "Message sent successfully!" });
   }
 

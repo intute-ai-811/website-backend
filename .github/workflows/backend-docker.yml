@@ -81,20 +81,20 @@ jobs:
             }
             echo "Deploying backend $NEW_TAG (was ${OLD_TAG:-none})"
             set_tag "$NEW_TAG"
-            docker-compose pull backend
-            docker-compose up -d backend
+            docker compose pull backend
+            docker compose up -d backend
             for i in $(seq 1 20); do
-              if docker-compose exec -T backend wget -qO- http://127.0.0.1:3000/api/health 2>/dev/null | grep -q '"ok"'; then
+              if docker compose exec -T backend wget -qO- http://127.0.0.1:3000/api/health 2>/dev/null | grep -q '"ok"'; then
                 echo "Backend $NEW_TAG is healthy"
                 exit 0
               fi
               sleep 3
             done
             echo "Backend $NEW_TAG failed its health check"
-            docker-compose logs --tail=50 backend
+            docker compose logs --tail=50 backend
             if [ -n "$OLD_TAG" ]; then
               echo "Rolling back to $OLD_TAG"
               set_tag "$OLD_TAG"
-              docker-compose up -d backend
+              docker compose up -d backend
             fi
             exit 1
